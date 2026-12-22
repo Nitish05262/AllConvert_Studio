@@ -66,4 +66,28 @@ else if(id==='imgpdf'){b.innerHTML=`<div class="field"><label>CHOOSE IMAGES</lab
 else if(id==='pdfimg'){b.innerHTML=`<div class="field"><label>CHOOSE PDF</label><input id="file" type="file" accept="application/pdf"></div><div class="field" style="margin-top:12px"><label>IMAGE QUALITY</label><select id="scale"><option value="1">Standard</option><option value="1.5">High</option><option value="2">Very high</option></select></div><div class="result" id="status">Choose PDF then convert pages to PNG.</div><button class="primary" id="go">Convert pages</button><p class="note">PDF.js loads from a CDN; internet is required.</p>`;$('#go').onclick=async()=>{let f=$('#file').files[0];if(!f)return alert('Choose PDF');try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';let pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;for(let n=1;n<=pdf.numPages;n++){let p=await pdf.getPage(n),vp=p.getViewport({scale:+$('#scale').value}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;await new Promise(res=>c.toBlob(blob=>{save(blob,'page-'+n+'.png');res()},'image/png'))}$('#status').textContent=pdf.numPages+' page(s) exported.'}catch(e){$('#status').textContent='Unable to read PDF; it may be protected or damaged.'}};}
 $('#panel').scrollIntoView({behavior:'smooth'});}
 function save(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}function readData(f){return new Promise(r=>{let x=new FileReader;x.onload=()=>r(x.result);x.readAsDataURL(f)})}function loadImage(src){return new Promise(r=>{let i=new Image;i.onload=()=>r(i);i.src=src})}
-$$('.grid button').forEach(x=>x.onclick=()=>open(x.dataset.id));$('#close').onclick=()=>$('#panel').classList.remove('show');$('#theme').onclick=()=>{const dark=document.body.classList.toggle('dark');$('#theme').textContent=dark?'☀':'☾';$('#theme').setAttribute('aria-label',`Switch to ${dark?'light':'dark'} theme`);$('#theme').title=`Switch to ${dark?'light':'dark'} theme`};$('#search').oninput=()=>{let q=$('#search').value.toLowerCase();$$('.grid button').forEach(x=>x.hidden=!(x.innerText+' '+x.dataset.id).toLowerCase().includes(q))};$$('.filter').forEach(x=>x.onclick=()=>{$$('.filter').forEach(y=>y.classList.remove('active'));x.classList.add('active');$$('.grid button').forEach(y=>y.hidden=x.dataset.filter!=='all'&&y.dataset.kind!==x.dataset.filter)});
+$$('.grid button').forEach(x=>x.onclick=()=>open(x.dataset.id));$('#close').onclick=()=>$('#panel').classList.remove('show');
+const savedTheme=localStorage.getItem('allconvert-theme');
+if(savedTheme==='light'){document.body.classList.remove('dark')}
+if(savedTheme===null){document.body.classList.add('dark')}
+const syncTheme=dark=>{
+  $('#theme').textContent=dark?'☀':'☾';
+  $('#theme').setAttribute('aria-label',`Switch to ${dark?'light':'dark'} theme`);
+  $('#theme').title=`Switch to ${dark?'light':'dark'} theme`;
+  document.querySelector('meta[name="theme-color"]').content=dark?'#0b1020':'#f5f7fc';
+};
+syncTheme(document.body.classList.contains('dark'));
+$('#theme').onclick=()=>{
+  const dark=document.body.classList.toggle('dark');
+  localStorage.setItem('allconvert-theme',dark?'dark':'light');
+  syncTheme(dark);
+};
+$('#search').oninput=()=>{
+  const q=$('#search').value.toLowerCase();
+  $$('.grid button').forEach(x=>x.hidden=!(x.innerText+' '+x.dataset.id).toLowerCase().includes(q));
+};
+$$('.filter').forEach(x=>x.onclick=()=>{
+  $$('.filter').forEach(y=>y.classList.remove('active'));
+  x.classList.add('active');
+  $$('.grid button').forEach(y=>y.hidden=x.dataset.filter!=='all'&&y.dataset.kind!==x.dataset.filter);
+});
