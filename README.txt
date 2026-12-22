@@ -6,7 +6,7 @@ Files: index.html, style.css, script.js.
 Included:
 - Distance/length, weight/mass, temperature, area, volume, speed, time,
   digital storage, pressure, energy, power and angle conversions.
-- Live indicative currency conversion (internet required).
+- Live indicative currency conversion with 40+ currencies, swap and copy controls (internet required).
 - JPG/PNG/WebP conversion, image resize and quality control.
 - Multiple images to PDF.
 - PDF pages to PNG images.
