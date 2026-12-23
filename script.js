@@ -13,6 +13,7 @@ power:{W:1,kW:1000,MW:1e6,hp:745.699872,PS:735.49875},angle:{deg:1,rad:180/Math.
 const names={length:'Distance & Length',weight:'Weight & Mass',temperature:'Temperature',area:'Area',volume:'Volume',speed:'Speed',time:'Time',data:'Digital Storage',pressure:'Pressure',energy:'Energy',power:'Power',angle:'Angle',currency:'Currency Converter',image:'Image Converter',imgpdf:'Images to PDF',pdfimg:'PDF to Images',ocr:'Image OCR',pdfocr:'Scanned PDF OCR',wordpdf:'Word to PDF'};
 const opts=o=>Object.keys(o).map(k=>`<option value="${k}">${k}</option>`).join('');
 const libraryPromises={};
+let currentTool='';
 function loadLibrary(name,src){
  if(window[name])return Promise.resolve(window[name]);
  if(!libraryPromises[name])libraryPromises[name]=new Promise((resolve,reject)=>{
@@ -24,7 +25,63 @@ function loadLibrary(name,src){
  });
  return libraryPromises[name];
 }
-function open(id){$('#panel').classList.add('show');$('#title').textContent=names[id];let b=$('#body');b.innerHTML='';
+function readHistory(){
+ try{
+  const entries=JSON.parse(localStorage.getItem('allconvert-history')||'[]');
+  return Array.isArray(entries)?entries.filter(entry=>entry&&typeof entry.filename==='string'&&typeof entry.converter==='string'&&typeof entry.date==='string').slice(0,8):[];
+ }catch(error){console.warn('Download history could not be read',error);return[]}
+}
+function renderHistory(){
+ const list=$('#history-list'),entries=readHistory();list.replaceChildren();
+ if(!entries.length){const empty=document.createElement('p');empty.className='history-empty';empty.textContent='Your converted files will appear here.';list.append(empty);return}
+ entries.forEach(entry=>{
+  const row=document.createElement('div');row.className='history-row';
+  const icon=document.createElement('span');icon.className='history-icon';icon.textContent='↗';icon.setAttribute('aria-hidden','true');
+  const details=document.createElement('span');details.className='history-details';
+  const filename=document.createElement('b');filename.textContent=entry.filename;
+  const converter=document.createElement('small');converter.textContent=entry.converter;
+  details.append(filename,converter);
+  const date=document.createElement('time');date.className='history-date';date.dateTime=entry.date;date.textContent=new Date(entry.date).toLocaleString();
+  const status=document.createElement('span');status.className='history-status';status.textContent='Downloaded';
+  row.append(icon,details,date,status);list.append(row);
+ });
+}
+function recordDownload(filename,converter=names[currentTool]||'File conversion'){
+ const entries=readHistory();entries.unshift({filename,converter,date:new Date().toISOString()});
+ try{localStorage.setItem('allconvert-history',JSON.stringify(entries.slice(0,8)));renderHistory()}
+ catch(error){console.warn('Download completed, but history could not be saved',error);$('#history-list').textContent='Download completed, but browser storage is unavailable for download history.'}
+}
+function updateProgress(status,message,value=null){
+ status.textContent=message;
+ let track=status.nextElementSibling;
+ if(!track||!track.classList.contains('progress-track')){
+  track=document.createElement('div');track.className='progress-track';
+  const fill=document.createElement('span');fill.className='progress-fill';track.append(fill);
+  status.insertAdjacentElement('afterend',track);
+ }
+ track.hidden=!Number.isFinite(value);
+ track.setAttribute('role','progressbar');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');
+ if(Number.isFinite(value)){track.setAttribute('aria-valuenow',String(value));track.firstElementChild.style.width=Math.max(0,Math.min(100,value))+'%'}
+}
+function resetProgress(status){
+ const track=status.nextElementSibling;if(track?.classList.contains('progress-track'))track.remove();
+}
+function wireFileInput(input){
+ const zone=input.closest('.field'),hint=document.createElement('span');zone.classList.add('dropzone');hint.className='drop-hint';hint.textContent='or drag and drop files here';zone.append(hint);
+ const accept=input.accept.split(',').map(value=>value.trim().toLowerCase()).filter(Boolean);
+ const allowed=file=>!accept.length||accept.some(type=>type.startsWith('.')?file.name.toLowerCase().endsWith(type):type.endsWith('/*')?file.type.startsWith(type.slice(0,-1)):file.type===type);
+ const setFiles=files=>{
+  const incoming=[...files].filter(allowed),valid=input.multiple?incoming:incoming.slice(0,1),status=$('#status');
+  if(!valid.length){if(status)status.textContent='Choose a supported file type.';return}
+  const transfer=new DataTransfer();valid.forEach(file=>transfer.items.add(file));input.files=transfer.files;
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ ['dragenter','dragover'].forEach(type=>zone.addEventListener(type,event=>{event.preventDefault();zone.classList.add('drag-over')}));
+ ['dragleave','drop'].forEach(type=>zone.addEventListener(type,event=>{event.preventDefault();zone.classList.remove('drag-over')}));
+ zone.addEventListener('drop',event=>setFiles(event.dataTransfer.files));
+ input.addEventListener('change',()=>{const status=$('#status');if(status)resetProgress(status)});
+}
+function open(id){currentTool=id;$('#panel').classList.add('show');$('#title').textContent=names[id];let b=$('#body');b.innerHTML='';
 if(U[id]){b.innerHTML=`<div class="form"><div class="field"><label>VALUE</label><input id="v" type="number" value="1" step="any"></div><div class="field"><label>FROM</label><select id="f">${opts(U[id])}</select></div><div class="field"><label>TO</label><select id="t">${opts(U[id])}</select></div><div class="field"><label>RESULT</label><div class="result" id="r"></div></div></div><button class="primary" id="copy">Copy result</button><button class="secondary" id="swap">⇄ Swap</button>`;$('#t').selectedIndex=1;let calc=()=>$('#r').textContent=(+$('#v').value*U[id][$('#f').value]/U[id][$('#t').value]).toPrecision(10)+' '+$('#t').value;['v','f','t'].forEach(x=>$('#'+x).oninput=calc);$('#swap').onclick=()=>{let x=$('#f').value;$('#f').value=$('#t').value;$('#t').value=x;calc()};$('#copy').onclick=()=>navigator.clipboard.writeText($('#r').textContent);calc();}
 else if(id==='temperature'){b.innerHTML=`<div class="form"><div class="field"><label>VALUE</label><input id="v" type="number" value="25"></div><div class="field"><label>FROM</label><select id="f"><option>C</option><option>F</option><option>K</option></select></div><div class="field"><label>TO</label><select id="t"><option>F</option><option>C</option><option>K</option></select></div><div class="field"><label>RESULT</label><div id="r" class="result"></div></div></div><button class="primary" id="copy">Copy result</button>`;let calc=()=>{let x=+$('#v').value,a=$('#f').value,z=$('#t').value,c=a==='C'?x:a==='F'?(x-32)*5/9:x-273.15,y=z==='C'?c:z==='F'?c*9/5+32:c+273.15;$('#r').textContent=y.toFixed(6)+' °'+z};['v','f','t'].forEach(x=>$('#'+x).oninput=calc);$('#copy').onclick=()=>navigator.clipboard.writeText($('#r').textContent);calc();}
 else if(id==='currency'){
@@ -73,47 +130,129 @@ $('#go').onclick=convert;
 $('#copy').onclick=()=>navigator.clipboard.writeText($('#r').textContent);
 convert();
 }
-else if(id==='image'){b.innerHTML=`<div class="field"><label>CHOOSE IMAGE</label><input id="file" type="file" accept="image/*"></div><div class="form" style="margin-top:12px"><div class="field"><label>OUTPUT</label><select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></div><div class="field"><label>QUALITY</label><input id="q" type="range" min=".2" max="1" step=".05" value=".85"></div><div class="field"><label>MAX WIDTH PX (0 = original)</label><input id="w" type="number" value="0"></div></div><div id="status" class="result">Choose an image.</div><button class="primary" id="go">Convert & download</button>`;let im;$('#file').onchange=e=>{let f=e.target.files[0];if(!f)return;im=new Image;im.onload=()=>$('#status').textContent=`Loaded ${f.name}: ${im.width} × ${im.height}px`;im.src=URL.createObjectURL(f)};$('#go').onclick=()=>{if(!im)return alert('Choose an image');let w=+$('#w').value||im.width,h=Math.round(im.height*w/im.width),c=document.createElement('canvas');if(!$('#w').value||+$('#w').value===0){w=im.width;h=im.height}c.width=w;c.height=h;let x=c.getContext('2d');if($('#fmt').value==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,w,h)}x.drawImage(im,0,0,w,h);c.toBlob(blob=>save(blob,'converted.'+($('#fmt').value==='image/jpeg'?'jpg':$('#fmt').value==='image/png'?'png':'webp')),$('#fmt').value,+$('#q').value)};}
-else if(id==='imgpdf'){b.innerHTML=`<div class="field"><label>CHOOSE IMAGES</label><input id="files" type="file" accept="image/*" multiple></div><div class="field" style="margin-top:12px"><label>PAGE SIZE</label><select id="size"><option value="a4">A4</option><option value="letter">Letter</option></select></div><div class="result" id="status">Select images to combine.</div><button class="primary" id="go">Create PDF</button>`;$('#files').onchange=()=>$('#status').textContent=$('#files').files.length+' image(s) selected';$('#go').onclick=async()=>{let fs=[...$('#files').files];if(!fs.length)return alert('Select images');let {jsPDF}=window.jspdf,doc;for(let i=0;i<fs.length;i++){let data=await readData(fs[i]),im=await loadImage(data);if(!doc)doc=new jsPDF({orientation:im.width>im.height?'l':'p',unit:'mm',format:$('#size').value});else doc.addPage($('#size').value,im.width>im.height?'l':'p');let pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight(),s=Math.min(pw/im.width,ph/im.height),w=im.width*s,h=im.height*s;doc.addImage(data,'JPEG',(pw-w)/2,(ph-h)/2,w,h)}doc.save('images-to-pdf.pdf')};}
-else if(id==='pdfimg'){b.innerHTML=`<div class="field"><label>CHOOSE PDF</label><input id="file" type="file" accept="application/pdf"></div><div class="field" style="margin-top:12px"><label>IMAGE QUALITY</label><select id="scale"><option value="1">Standard</option><option value="1.5">High</option><option value="2">Very high</option></select></div><div class="result" id="status">Choose PDF then convert pages to PNG.</div><button class="primary" id="go">Convert pages</button><p class="note">PDF.js loads from a CDN; internet is required.</p>`;$('#go').onclick=async()=>{let f=$('#file').files[0];if(!f)return alert('Choose PDF');try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';let pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;for(let n=1;n<=pdf.numPages;n++){let p=await pdf.getPage(n),vp=p.getViewport({scale:+$('#scale').value}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;await new Promise(res=>c.toBlob(blob=>{save(blob,'page-'+n+'.png');res()},'image/png'))}$('#status').textContent=pdf.numPages+' page(s) exported.'}catch(e){$('#status').textContent='Unable to read PDF; it may be protected or damaged.'}};}
+else if(id==='image'){
+ b.innerHTML=`<div class="field"><label>CHOOSE IMAGE</label><input id="file" type="file" accept="image/*"></div><div class="form" style="margin-top:12px"><div class="field"><label>OUTPUT</label><select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></div><div class="field"><label>QUALITY</label><input id="q" type="range" min=".2" max="1" step=".05" value=".85"></div><div class="field"><label>MAX WIDTH PX (0 = original)</label><input id="w" type="number" value="0"></div></div><div id="status" class="result">Choose an image.</div><button class="primary" id="go">Convert & download</button>`;
+ let im;
+ $('#file').onchange=e=>{
+  const file=e.target.files[0];if(!file)return;
+  im=new Image;const imageUrl=URL.createObjectURL(file);
+  im.onload=()=>{URL.revokeObjectURL(imageUrl);$('#status').textContent=`Loaded ${file.name}: ${im.width} × ${im.height}px`};
+  im.onerror=()=>{URL.revokeObjectURL(imageUrl);$('#status').textContent='This image could not be opened.'};
+  im.src=imageUrl;
+ };
+ $('#go').onclick=async()=>{
+  if(!im)return alert('Choose an image');
+  const button=$('#go'),status=$('#status'),format=$('#fmt').value,extension=format==='image/jpeg'?'jpg':format==='image/png'?'png':'webp';
+  button.disabled=true;updateProgress(status,'Preparing image…',20);
+  try{
+   const maxWidth=Number($('#w').value),width=maxWidth>0?Math.min(maxWidth,im.width):im.width,height=Math.round(im.height*width/im.width),canvas=document.createElement('canvas');
+   canvas.width=width;canvas.height=height;const context=canvas.getContext('2d');
+   if(format==='image/jpeg'){context.fillStyle='#fff';context.fillRect(0,0,width,height)}
+   context.drawImage(im,0,0,width,height);updateProgress(status,'Encoding image…',65);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,format,+$('#q').value));
+   if(!blob)throw new Error('The image could not be encoded');
+   const filename=($('#file').files[0].name.replace(/\.[^.]+$/,'')||'converted')+'.'+extension;
+   save(blob,filename);updateProgress(status,'Image converted and downloaded.',100);
+  }catch(error){updateProgress(status,'Image conversion failed: '+error.message)}
+  finally{button.disabled=false}
+ };
+}
+else if(id==='imgpdf'){
+ b.innerHTML=`<div class="field"><label>CHOOSE IMAGES</label><input id="files" type="file" accept="image/*" multiple></div><div class="field" style="margin-top:12px"><label>PAGE SIZE</label><select id="size"><option value="a4">A4</option><option value="letter">Letter</option></select></div><div class="result" id="status">Select images to combine.</div><button class="primary" id="go">Create PDF</button>`;
+ $('#files').onchange=()=>$('#status').textContent=$('#files').files.length+' image(s) selected';
+ $('#go').onclick=async()=>{
+  const files=[...$('#files').files];if(!files.length)return alert('Select images');
+  const button=$('#go'),status=$('#status');button.disabled=true;let doc;
+  try{
+   if(!window.jspdf?.jsPDF)throw new Error('PDF library is unavailable. Check your internet connection and reload.');
+   const {jsPDF}=window.jspdf;
+   for(let index=0;index<files.length;index++){
+    updateProgress(status,`Preparing image ${index+1} of ${files.length}…`,Math.round(index/files.length*90));
+    const data=await readData(files[index]),image=await loadImage(data),orientation=image.width>image.height?'l':'p';
+    if(!doc)doc=new jsPDF({orientation,unit:'mm',format:$('#size').value});
+    else doc.addPage($('#size').value,orientation);
+    const pageWidth=doc.internal.pageSize.getWidth(),pageHeight=doc.internal.pageSize.getHeight(),scale=Math.min(pageWidth/image.width,pageHeight/image.height),width=image.width*scale,height=image.height*scale;
+    const format=files[index].type==='image/png'?'PNG':files[index].type==='image/webp'?'WEBP':'JPEG';
+    doc.addImage(data,format,(pageWidth-width)/2,(pageHeight-height)/2,width,height);
+   }
+   doc.save('images-to-pdf.pdf');recordDownload('images-to-pdf.pdf');
+   updateProgress(status,`Created a PDF with ${files.length} image(s).`,100);
+  }catch(error){updateProgress(status,'PDF creation failed: '+error.message)}
+  finally{button.disabled=false}
+ };
+}
+else if(id==='pdfimg'){
+ b.innerHTML=`<div class="field"><label>CHOOSE PDF</label><input id="file" type="file" accept=".pdf,application/pdf"></div><div class="field" style="margin-top:12px"><label>IMAGE QUALITY</label><select id="scale"><option value="1">Standard</option><option value="1.5">High</option><option value="2">Very high</option></select></div><div class="result" id="status">Choose PDF then convert pages to PNG.</div><button class="primary" id="go">Convert pages</button><p class="note">PDF.js loads from a CDN; internet is required.</p>`;
+ $('#file').onchange=()=>$('#status').textContent=$('#file').files[0]?`Selected ${$('#file').files[0].name}`:'Choose PDF then convert pages to PNG.';
+ $('#go').onclick=async()=>{
+  const file=$('#file').files[0];if(!file)return alert('Choose PDF');
+  const button=$('#go'),status=$('#status');button.disabled=true;
+  try{
+   if(!window.pdfjsLib)throw new Error('PDF.js is unavailable. Check your internet connection and reload.');
+   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+   for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+    updateProgress(status,`Converting page ${pageNumber} of ${pdf.numPages}…`,Math.round((pageNumber-1)/pdf.numPages*90));
+    const page=await pdf.getPage(pageNumber),viewport=page.getViewport({scale:+$('#scale').value}),canvas=document.createElement('canvas');
+    canvas.width=viewport.width;canvas.height=viewport.height;
+    await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw new Error(`Page ${pageNumber} could not be exported`);
+    save(blob,file.name.replace(/\.pdf$/i,'')+`-page-${pageNumber}.png`);canvas.width=0;canvas.height=0;
+   }
+   updateProgress(status,`${pdf.numPages} page(s) exported as PNG.`,100);
+  }catch(error){updateProgress(status,'PDF conversion failed: '+error.message)}
+  finally{button.disabled=false}
+ };
+}
 else if(id==='ocr'){
- b.innerHTML=`<div class="field"><label>CHOOSE IMAGE</label><input id="file" type="file" accept="image/*"></div><div class="result" id="status">Choose an image to recognize its text.</div><button class="primary" id="go">Recognize text</button><button class="secondary" id="copy" disabled>Copy text</button><p class="note">English OCR engine loads on demand from a CDN. Your image is processed in this browser.</p>`;
+ b.innerHTML=`<div class="field"><label>CHOOSE IMAGE</label><input id="file" type="file" accept="image/*"></div><div class="result" id="status">Choose an image to recognize its text.</div><button class="primary" id="go">Recognize text</button><button class="secondary" id="copy" disabled>Copy text</button><button class="secondary" id="download-text" disabled>Download text</button><p class="note">English OCR engine loads on demand from a CDN. Your image is processed in this browser.</p>`;
+ $('#file').onchange=()=>{const file=$('#file').files[0];$('#status').textContent=file?`Selected ${file.name}`:'Choose an image to recognize its text.';$('#copy').disabled=true;$('#download-text').disabled=true};
  $('#go').onclick=async()=>{
   const file=$('#file').files[0];if(!file)return alert('Choose an image');
-  const button=$('#go'),status=$('#status');button.disabled=true;status.textContent='Loading OCR engine…';
+  const button=$('#go'),status=$('#status');button.disabled=true;updateProgress(status,'Loading OCR engine…',10);
   try{
    const Tesseract=await loadLibrary('Tesseract','https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js');
-   status.textContent='Recognizing text…';
-   const result=await Tesseract.recognize(file,'eng');
-   status.textContent=result.data.text.trim()||'No text was found in this image.';
-   $('#copy').disabled=!result.data.text.trim();
-  }catch(error){status.textContent='OCR failed: '+error.message}
+   updateProgress(status,'Recognizing text…',25);
+   const result=await Tesseract.recognize(file,'eng',{logger:message=>{
+    if(message.status==='recognizing text'&&Number.isFinite(message.progress))updateProgress(status,'Recognizing text…',25+message.progress*70);
+   }});
+   const text=result.data.text.trim();
+   status.textContent=text||'No text was found in this image.';
+   updateProgress(status,status.textContent,100);
+   $('#copy').disabled=!text;$('#download-text').disabled=!text;
+   $('#download-text').onclick=()=>save(new Blob([text],{type:'text/plain;charset=utf-8'}),file.name.replace(/\.[^.]+$/,'')+'-ocr.txt');
+  }catch(error){updateProgress(status,'OCR failed: '+error.message)}
   finally{button.disabled=false}
  };
  $('#copy').onclick=()=>navigator.clipboard.writeText($('#status').textContent);
 }
 else if(id==='pdfocr'){
- b.innerHTML=`<div class="field"><label>CHOOSE SCANNED PDF</label><input id="file" type="file" accept="application/pdf"></div><div class="field" style="margin-top:12px"><label>RENDER QUALITY</label><select id="scale"><option value="1.5">Standard</option><option value="2">High</option></select></div><div class="result" id="status">Choose a scanned PDF to recognize its pages.</div><button class="primary" id="go">Recognize PDF text</button><p class="note">OCR runs page by page in your browser. The PDF.js and English OCR engines load on demand from CDNs.</p>`;
+ b.innerHTML=`<div class="field"><label>CHOOSE SCANNED PDF</label><input id="file" type="file" accept=".pdf,application/pdf"></div><div class="field" style="margin-top:12px"><label>RENDER QUALITY</label><select id="scale"><option value="1.5">Standard</option><option value="2">High</option></select></div><div class="result" id="status">Choose a scanned PDF to recognize its pages.</div><button class="primary" id="go">Recognize PDF text</button><p class="note">OCR runs page by page in your browser. The PDF.js and English OCR engines load on demand from CDNs.</p>`;
+ $('#file').onchange=()=>$('#status').textContent=$('#file').files[0]?`Selected ${$('#file').files[0].name}`:'Choose a scanned PDF to recognize its pages.';
  $('#go').onclick=async()=>{
   const file=$('#file').files[0];if(!file)return alert('Choose a PDF');
-  const button=$('#go'),status=$('#status');button.disabled=true;status.textContent='Loading PDF and OCR engines…';
+  const button=$('#go'),status=$('#status');button.disabled=true;updateProgress(status,'Loading PDF and OCR engines…',5);
   try{
    await loadLibrary('Tesseract','https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js');
+   if(!window.pdfjsLib)throw new Error('PDF.js is unavailable. Check your internet connection and reload.');
    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
    const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
    let text='';
    for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
-    status.textContent=`Recognizing page ${pageNumber} of ${pdf.numPages}…`;
+    updateProgress(status,`Recognizing page ${pageNumber} of ${pdf.numPages}…`,Math.round((pageNumber-1)/pdf.numPages*90));
     const page=await pdf.getPage(pageNumber),viewport=page.getViewport({scale:+$('#scale').value}),canvas=document.createElement('canvas');
     canvas.width=viewport.width;canvas.height=viewport.height;
     await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
-    const result=await window.Tesseract.recognize(canvas,'eng');
+    const result=await window.Tesseract.recognize(canvas,'eng',{logger:message=>{
+     if(message.status==='recognizing text'&&Number.isFinite(message.progress))updateProgress(status,`Recognizing page ${pageNumber} of ${pdf.numPages}…`,Math.round(((pageNumber-1+message.progress)/pdf.numPages)*90));
+    }});
     text+=`--- Page ${pageNumber} ---\n${result.data.text.trim()}\n\n`;
     canvas.width=0;canvas.height=0;
    }
    save(new Blob([text],{type:'text/plain;charset=utf-8'}),file.name.replace(/\.pdf$/i,'')+'-ocr.txt');
-   status.textContent=`Recognized ${pdf.numPages} page(s). Downloaded extracted text.`;
-  }catch(error){status.textContent='PDF OCR failed: '+error.message}
+   updateProgress(status,`Recognized ${pdf.numPages} page(s). Downloaded extracted text.`,100);
+  }catch(error){updateProgress(status,'PDF OCR failed: '+error.message)}
   finally{button.disabled=false}
  };
 }
@@ -122,22 +261,32 @@ else if(id==='wordpdf'){
  $('#file').onchange=()=>{const file=$('#file').files[0];$('#status').textContent=file?`Selected ${file.name}`:'Choose a DOCX document to preview and convert.';$('#word-preview').hidden=true};
  $('#go').onclick=async()=>{
   const file=$('#file').files[0];if(!file)return alert('Choose a DOCX document');
-  const button=$('#go'),status=$('#status'),preview=$('#word-preview');button.disabled=true;status.textContent='Loading document converters…';
+  const button=$('#go'),status=$('#status'),preview=$('#word-preview');button.disabled=true;updateProgress(status,'Loading document converters…',10);
   try{
    const mammoth=await loadLibrary('mammoth','https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
    const html2pdf=await loadLibrary('html2pdf','https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js');
+   updateProgress(status,'Reading DOCX document…',35);
    const result=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()});
    if(!result.value.trim())throw new Error('The DOCX document contains no convertible content');
    preview.innerHTML=result.value;preview.hidden=false;
-   status.textContent='Creating PDF…';
+   updateProgress(status,'Creating PDF…',65);
    await html2pdf().set({margin:12,filename:file.name.replace(/\.docx$/i,'')+'.pdf',image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy']}}).from(preview).save();
-   status.textContent='PDF downloaded.'+(result.messages.length?' '+result.messages.length+' unsupported document element(s) were omitted.':'');
-  }catch(error){status.textContent='Word to PDF failed: '+error.message}
+   recordDownload(file.name.replace(/\.docx$/i,'')+'.pdf');
+   updateProgress(status,'PDF downloaded.'+(result.messages.length?' '+result.messages.length+' unsupported document element(s) were omitted.':''),100);
+  }catch(error){updateProgress(status,'Word to PDF failed: '+error.message)}
   finally{button.disabled=false}
  };
 }
-$('#panel').scrollIntoView({behavior:'smooth'});}
-function save(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}function readData(f){return new Promise(r=>{let x=new FileReader;x.onload=()=>r(x.result);x.readAsDataURL(f)})}function loadImage(src){return new Promise(r=>{let i=new Image;i.onload=()=>r(i);i.src=src})}
+ b.querySelectorAll('input[type="file"]').forEach(wireFileInput);
+ $('#panel').scrollIntoView({behavior:'smooth'});
+}
+function save(blob,name){
+ if(!blob)throw new Error('The output file could not be created');
+ const url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=name;anchor.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1200);recordDownload(name);
+}
+function readData(file){return new Promise((resolve,reject)=>{const reader=new FileReader;reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read '+file.name));reader.readAsDataURL(file)})}
+function loadImage(src){return new Promise((resolve,reject)=>{const image=new Image;image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Could not open image'));image.src=src})}
 $$('.grid button').forEach(x=>x.onclick=()=>open(x.dataset.id));$('#close').onclick=()=>$('#panel').classList.remove('show');
 const savedTheme=localStorage.getItem('allconvert-theme');
 if(savedTheme==='light'){document.body.classList.remove('dark')}
@@ -154,12 +303,23 @@ $('#theme').onclick=()=>{
   localStorage.setItem('allconvert-theme',dark?'dark':'light');
   syncTheme(dark);
 };
-$('#search').oninput=()=>{
-  const q=$('#search').value.toLowerCase();
-  $$('.grid button').forEach(x=>x.hidden=!(x.innerText+' '+x.dataset.id).toLowerCase().includes(q));
+let activeFilter='all';
+const filterCards=()=>{
+ const query=$('#search').value.trim().toLowerCase();
+ $$('.grid button').forEach(card=>{
+  const matchesQuery=(card.innerText+' '+card.dataset.id).toLowerCase().includes(query);
+  const matchesFilter=activeFilter==='all'||card.dataset.kind===activeFilter;
+  card.hidden=!(matchesQuery&&matchesFilter);
+ });
 };
+$('#search').oninput=filterCards;
 $$('.filter').forEach(x=>x.onclick=()=>{
   $$('.filter').forEach(y=>y.classList.remove('active'));
-  x.classList.add('active');
-  $$('.grid button').forEach(y=>y.hidden=x.dataset.filter!=='all'&&y.dataset.kind!==x.dataset.filter);
+  x.classList.add('active');activeFilter=x.dataset.filter;filterCards();
+});
+$('#clear-history').onclick=()=>{localStorage.removeItem('allconvert-history');renderHistory()};
+renderHistory();
+document.addEventListener('keydown',event=>{
+ if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();$('#search').focus()}
+ if(event.key==='Escape'&&document.activeElement===$('#search')){$('#search').value='';filterCards();$('#search').blur()}
 });
