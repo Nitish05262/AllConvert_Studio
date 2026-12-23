@@ -58,6 +58,11 @@ h2{font:800 28px Manrope,sans-serif;letter-spacing:-1px;margin:8px 0 0}
 .secondary{background:var(--soft);color:var(--accent)}
 .secondary:hover{filter:brightness(.97)}
 .note{font-size:11px;color:var(--muted);line-height:1.6}
+.word-preview{margin-top:16px;padding:24px;background:#fff;color:#222;border-radius:10px;overflow-wrap:anywhere;line-height:1.5}
+.word-preview[hidden]{display:none}
+.word-preview img{max-width:100%;height:auto}
+.word-preview table{max-width:100%;border-collapse:collapse}
+.word-preview td,.word-preview th{border:1px solid #bbb;padding:5px}
 .privacy{padding:22px;background:var(--card);border:1px solid var(--line);border-radius:15px;margin-top:46px;box-shadow:0 10px 35px rgba(28,35,70,.04)}
 .privacy p{font-size:12px;color:var(--muted);margin-bottom:0;line-height:1.6}
 footer{min-height:86px;border-top:1px solid var(--line);padding:25px 6%;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px;background:var(--bg-elevated)}

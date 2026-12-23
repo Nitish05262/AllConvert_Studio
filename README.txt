@@ -10,10 +10,14 @@ Included:
 - JPG/PNG/WebP conversion, image resize and quality control.
 - Multiple images to PDF.
 - PDF pages to PNG images.
+- Image OCR and scanned PDF OCR (English text extraction).
+- Word (DOCX) to PDF conversion.
 
 File operations run in the browser; files are not uploaded to a server.
-PDF tools use CDN-hosted jsPDF and PDF.js. Currency rates are indicative,
-not guaranteed bank or payment rates. This is a starter version; advanced
-PDF editing, OCR, document conversions and video/audio tools can be added
-in a later version.
+PDF tools use CDN-hosted jsPDF and PDF.js. OCR, scanned-PDF OCR and DOCX-to-PDF
+load their browser libraries on demand; an internet connection is required to
+download those libraries and the English OCR model. DOCX conversion supports
+`.docx` files; complex layouts may differ from Microsoft Word, and legacy `.doc`
+or password-protected files are not supported. Currency rates are indicative,
+not guaranteed bank or payment rates.
 For GitHub Pages upload the three web files to the repository root.
